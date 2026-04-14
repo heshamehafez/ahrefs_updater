@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ahrefs Weekly Updater — Jisr</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f0f0f; --surface: #171717; --surface2: #1f1f1f;
+  --border: #2a2a2a; --border2: #383838;
+  --accent: #c8f04a; --text: #f0f0ee; --muted: #666; --muted2: #3a3a3a;
+  --success: #4af0a0; --error: #f04a4a; --warn: #f0b84a; --info: #4ab4f0;
+  --mono: 'DM Mono', monospace; --display: 'Syne', sans-serif;
+}
+body { background: var(--bg); color: var(--text); font-family: var(--display); min-height: 100vh; }
+body::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 40px 40px; opacity: 0.3;
+}
+.wrap { position: relative; z-index: 1; max-width: 800px; margin: 0 auto; padding: 56px 24px 80px; }
+
+/* Header */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+  color: var(--accent); background: rgba(200,240,74,0.08);
+  border: 1px solid rgba(200,240,74,0.2); padding: 4px 12px;
+  border-radius: 100px; margin-bottom: 20px;
+}
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 2s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+h1 { font-size: clamp(30px,5vw,50px); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; margin-bottom: 10px; }
+h1 span { color: var(--accent); }
+.subtitle { font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.7; margin-bottom: 44px; }
+
+/* API key banner */
+.api-banner {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 12px; padding: 16px 18px; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 14px;
+}
+.api-banner-icon { font-size: 20px; flex-shrink: 0; }
+.api-banner-text { flex: 1; }
+.api-banner-label { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.api-key-input {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 8px; color: var(--text); font-family: var(--mono);
+  font-size: 12px; padding: 9px 12px; width: 100%; outline: none;
+  transition: border-color 0.2s;
+}
+.api-key-input:focus { border-color: var(--accent); }
+.api-key-input::placeholder { color: var(--muted); }
+.api-saved { font-family: var(--mono); font-size: 11px; color: var(--success); display: none; margin-top: 4px; }
+
+/* How-to */
+.howto {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px 20px; margin-bottom: 20px;
+}
+.howto-title { font-family: var(--mono); font-size: 11px; color: var(--accent); letter-spacing: 0.06em; margin-bottom: 10px; }
+.howto ol { padding-left: 18px; font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 2.1; }
+.howto ol li span { color: var(--text); }
+.howto-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.htab {
+  font-family: var(--mono); font-size: 11px; padding: 4px 12px;
+  border-radius: 100px; border: 1px solid var(--border2); cursor: pointer;
+  color: var(--muted); background: transparent; transition: all 0.15s;
+}
+.htab.on { background: rgba(200,240,74,0.1); border-color: rgba(200,240,74,0.3); color: var(--accent); }
+.htab-content { display: none; }
+.htab-content.on { display: block; }
+
+/* Sections */
+.section { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+}
+.card-header { padding: 16px 20px; display: flex; align-items: center; gap: 12px; }
+.card-num {
+  font-family: var(--mono); font-size: 11px; width: 26px; height: 26px;
+  border-radius: 50%; border: 1px solid var(--border2); background: var(--surface2);
+  display: flex; align-items: center; justify-content: center; color: var(--muted);
+  flex-shrink: 0; transition: all 0.2s;
+}
+.card.done .card-num { background: rgba(74,240,160,0.12); border-color: rgba(74,240,160,0.4); color: var(--success); }
+.card-title { font-size: 14px; font-weight: 600; }
+.card-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 1px; }
+.card-body { padding: 0 20px 20px; }
+
+/* Drop zones */
+.drop {
+  border: 1.5px dashed var(--border2); border-radius: 10px; padding: 22px 18px;
+  cursor: pointer; transition: all 0.2s; position: relative;
+  background: var(--surface2); display: flex; align-items: center; gap: 14px;
+}
+.drop:hover, .drop.drag { border-color: var(--accent); background: rgba(200,240,74,0.04); }
+.drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop-icon { font-size: 22px; flex-shrink: 0; }
+.drop-label { font-size: 13px; font-weight: 600; }
+.drop-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+.file-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(74,240,160,0.1); border: 1px solid rgba(74,240,160,0.25);
+  color: var(--success); font-family: var(--mono); font-size: 11px;
+  padding: 5px 10px; border-radius: 6px; margin-top: 10px;
+}
+
+/* Project rows */
+.proj-rows { display: flex; flex-direction: column; gap: 10px; }
+.proj-row { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.proj-row-top { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; margin-bottom: 10px; }
+.proj-row-bot { display: grid; grid-template-columns: 1fr 160px; gap: 10px; align-items: end; }
+
+.field-label { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+input[type="text"], input[type="date"], select {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 8px; color: var(--text); font-family: var(--mono);
+  font-size: 12px; padding: 8px 12px; width: 100%; outline: none;
+  transition: border-color 0.2s;
+}
+input:focus, select:focus { border-color: var(--accent); }
+input::placeholder { color: var(--muted); }
+
+/* File type toggle */
+.type-toggle { display: flex; gap: 6px; margin-bottom: 10px; }
+.ttype {
+  font-family: var(--mono); font-size: 11px; padding: 4px 12px;
+  border-radius: 6px; border: 1px solid var(--border2);
+  cursor: pointer; color: var(--muted); background: transparent; transition: all 0.15s;
+}
+.ttype.on { background: rgba(200,240,74,0.1); border-color: rgba(200,240,74,0.3); color: var(--accent); }
+
+.add-row-btn {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  background: transparent; border: 1px dashed var(--border2);
+  padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  transition: all 0.2s; margin-top: 6px; width: 100%; justify-content: center;
+}
+.add-row-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.del-btn {
+  background: transparent; border: 1px solid var(--border);
+  color: var(--muted2); width: 32px; height: 32px; border-radius: 7px;
+  cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s; flex-shrink: 0;
+}
+.del-btn:hover { border-color: var(--error); color: var(--error); }
+
+/* Date row */
+.date-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Run btn */
+.run-btn {
+  width: 100%; background: var(--accent); color: #0f0f0f;
+  border: none; border-radius: 10px; padding: 15px 24px;
+  font-family: var(--display); font-size: 15px; font-weight: 700;
+  letter-spacing: -0.01em; cursor: pointer; transition: all 0.15s;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.run-btn:hover { background: #d4f55c; transform: translateY(-1px); }
+.run-btn:active { transform: none; }
+.run-btn:disabled { background: var(--muted2); color: var(--muted); cursor: not-allowed; transform: none; }
+
+/* Progress */
+.progress-wrap { margin-top: 20px; display: none; }
+.progress-label { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+.progress-bar { height: 3px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.4s ease; width: 0%; }
+
+/* Log */
+.log-card { margin-top: 16px; }
+.log-head {
+  padding: 10px 16px; border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  display: flex; align-items: center; gap: 8px;
+}
+.log-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 2s infinite; }
+.log-body { padding: 14px 16px; font-family: var(--mono); font-size: 12px; line-height: 1.9; max-height: 260px; overflow-y: auto; color: var(--muted); }
+.ll { display: block; }
+.ll.ok  { color: var(--success); }
+.ll.err { color: var(--error); }
+.ll.warn{ color: var(--warn); }
+.ll.inf { color: var(--text); }
+.ll.sec { color: var(--accent); margin-top: 6px; font-weight: 500; }
+
+/* Stats */
+.stat-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 16px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; text-align: center; }
+.stat-n { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--accent); display: block; }
+.stat-l { font-family: var(--mono); font-size: 10px; color: var(--muted); display: block; margin-top: 2px; }
+
+/* Download */
+.dl-card {
+  margin-top: 16px; background: rgba(74,240,160,0.05);
+  border: 1px solid rgba(74,240,160,0.2); border-radius: 12px;
+  padding: 18px; display: none; align-items: center; gap: 14px;
+}
+.dl-card.show { display: flex; }
+.dl-icon { width: 42px; height: 42px; background: rgba(74,240,160,0.12); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.dl-info { flex: 1; }
+.dl-title { font-size: 13px; font-weight: 600; color: var(--success); margin-bottom: 2px; }
+.dl-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.dl-btn { background: var(--success); color: #0f0f0f; border: none; border-radius: 8px; padding: 9px 16px; font-family: var(--display); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
+.dl-btn:hover { background: #5df5b0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="badge">JISR SEO TOOLS</div>
+  <h1>Ahrefs<br><span>Weekly Updater</span></h1>
+  <p class="subtitle">Upload PDF prints or CSV exports from Ahrefs + your Excel tracker.<br>Everything is processed in your browser — nothing is uploaded to any server.</p>
+
+  <!-- API Key -->
+  <div class="api-banner">
+    <div class="api-banner-icon">🔑</div>
+    <div class="api-banner-text">
+      <div class="api-banner-label">ANTHROPIC API KEY — required for PDF extraction</div>
+      <input class="api-key-input" id="apiKey" type="password" placeholder="sk-ant-..." oninput="saveApiKey()" />
+      <div class="api-saved" id="apiSaved">✓ key saved</div>
+    </div>
+  </div>
+
+  <!-- How to export -->
+  <div class="howto">
+    <div class="howto-title">// HOW TO EXPORT FROM AHREFS</div>
+    <div class="howto-tabs">
+      <button class="htab on" onclick="switchHowto('pdf', this)">PDF (recommended)</button>
+      <button class="htab" onclick="switchHowto('csv', this)">CSV</button>
+    </div>
+    <div class="htab-content on" id="howto-pdf">
+      <ol>
+        <li>Open <span>Ahrefs Site Audit</span> → select your project</li>
+        <li>Click <span>All Issues</span> in the left sidebar</li>
+        <li>Click <span>"Print to PDF"</span> button (top right)</li>
+        <li>Save the PDF — all pages are included automatically</li>
+        <li>Upload it below — Claude API will extract all numbers</li>
+      </ol>
+    </div>
+    <div class="htab-content" id="howto-csv">
+      <ol>
+        <li>Open <span>Ahrefs Site Audit</span> → select your project</li>
+        <li>Click <span>All Issues</span> in the left sidebar</li>
+        <li>Click <span>"Export all issues"</span> button (top right)</li>
+        <li>Download the CSV file</li>
+        <li>Upload it below — no API key needed for CSV</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="section">
+
+    <!-- Step 1: Excel -->
+    <div class="card" id="c1">
+      <div class="card-header">
+        <div class="card-num">1</div>
+        <div>
+          <div class="card-title">Upload Excel tracker</div>
+          <div class="card-sub">Your Jisr Ahrefs Fixes .xlsx file</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="drop" id="xlDrop">
+          <input type="file" id="xlFile" accept=".xlsx" onchange="handleExcel(event)" />
+          <div class="drop-icon">📊</div>
+          <div>
+            <div class="drop-label">Drop .xlsx or click to browse</div>
+            <div class="drop-hint" id="xlHint">Excel tracker file</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Projects -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-num">2</div>
+        <div>
+          <div class="card-title">Upload Ahrefs exports</div>
+          <div class="card-sub">PDF or CSV — one per project, map each to its sheet</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="proj-rows" id="projRows"></div>
+        <button class="add-row-btn" onclick="addProj()">+ Add another project</button>
+      </div>
+    </div>
+
+    <!-- Step 3: Date -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-num">3</div>
+        <div>
+          <div class="card-title">Set crawl date</div>
+          <div class="card-sub">Column to update in the sheet</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="date-grid">
+          <div>
+            <div class="field-label">Crawl date</div>
+            <input type="date" id="crawlDate" />
+          </div>
+          <div>
+            <div class="field-label">Column mode</div>
+            <select id="colMode">
+              <option value="auto">Auto-detect (recommended)</option>
+              <option value="new">Always insert new column</option>
+              <option value="existing">Update existing only</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <button class="run-btn" id="runBtn" onclick="run()">⚡ Run Update</button>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-label">
+      <span id="progressLabel">Processing…</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <div class="card log-card" id="logCard" style="display:none;">
+    <div class="log-head"><div class="log-dot"></div> Processing log</div>
+    <div class="log-body" id="logBody"></div>
+  </div>
+
+  <div class="stat-grid" id="statGrid" style="display:none;">
+    <div class="stat"><span class="stat-n" id="sUpdated">0</span><span class="stat-l">Values updated</span></div>
+    <div class="stat"><span class="stat-n" id="sDashed">0</span><span class="stat-l">Cells dashed</span></div>
+    <div class="stat"><span class="stat-n" id="sNew">0</span><span class="stat-l">New rows added</span></div>
+  </div>
+
+  <div class="dl-card" id="dlCard">
+    <div class="dl-icon">✅</div>
+    <div class="dl-info">
+      <div class="dl-title">File ready</div>
+      <div class="dl-sub" id="dlSub">Updated Excel tracker</div>
+    </div>
+    <button class="dl-btn" id="dlBtn">Download .xlsx</button>
+  </div>
+
+</div>
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let xlWb = null, xlName = '';
+let projects = {};  // id → {file, type:'pdf'|'csv', sheetName}
+let outputWb = null;
+let stats = {updated:0, dashed:0, newRows:0};
+let rowCnt = 0;
+const SHEETS = ['jisr.net','Www','Blog'];
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('crawlDate').value = new Date().toISOString().split('T')[0];
+  const saved = localStorage.getItem('anthropic_key');
+  if (saved) { document.getElementById('apiKey').value = saved; document.getElementById('apiSaved').style.display='block'; }
+  addProj();
+  setupDrop('xlDrop', 'xlFile');
+});
+
+function saveApiKey() {
+  const val = document.getElementById('apiKey').value.trim();
+  if (val) { localStorage.setItem('anthropic_key', val); document.getElementById('apiSaved').style.display='block'; }
+}
+
+function switchHowto(tab, btn) {
+  document.querySelectorAll('.htab').forEach(b => b.classList.remove('on'));
+  document.querySelectorAll('.htab-content').forEach(c => c.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById('howto-'+tab).classList.add('on');
+}
+
+// ── Drop zones ────────────────────────────────────────────────────────────────
+function setupDrop(zoneId, inputId) {
+  const z = document.getElementById(zoneId);
+  if (!z) return;
+  z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('drag'); });
+  z.addEventListener('dragleave', () => z.classList.remove('drag'));
+  z.addEventListener('drop', e => {
+    e.preventDefault(); z.classList.remove('drag');
+    const inp = document.getElementById(inputId);
+    if (inp && e.dataTransfer.files[0]) {
+      Object.defineProperty(inp, 'files', { value: e.dataTransfer.files, configurable: true });
+      inp.dispatchEvent(new Event('change'));
+    }
+  });
+}
+
+// ── Excel ─────────────────────────────────────────────────────────────────────
+function handleExcel(e) {
+  const file = e.target.files[0]; if (!file) return;
+  xlName = file.name;
+  const r = new FileReader();
+  r.onload = ev => {
+    xlWb = XLSX.read(ev.target.result, {type:'array', cellDates:true});
+    document.getElementById('xlHint').textContent = '✓ ' + file.name + ' (' + xlWb.SheetNames.join(', ') + ')';
+    document.getElementById('xlHint').style.color = '#4af0a0';
+    document.getElementById('c1').classList.add('done');
+    updateSheetDrops(xlWb.SheetNames);
+  };
+  r.readAsArrayBuffer(file);
+}
+
+function updateSheetDrops(names) {
+  document.querySelectorAll('.sheet-sel').forEach(sel => {
+    const cur = sel.value;
+    sel.innerHTML = names.map(n => `<option ${n===cur?'selected':''} value="${n}">${n}</option>`).join('');
+  });
+}
+
+// ── Project rows ──────────────────────────────────────────────────────────────
+function addProj() {
+  rowCnt++;
+  const id = rowCnt;
+  const sheets = xlWb ? xlWb.SheetNames : SHEETS;
+  const defSheet = sheets[rowCnt-1] || sheets[0];
+  const div = document.createElement('div');
+  div.className = 'proj-row'; div.id = `pr-${id}`;
+  div.innerHTML = `
+    <div class="proj-row-top">
+      <div>
+        <div class="field-label">File type</div>
+        <div class="type-toggle">
+          <button class="ttype on" id="tpdf-${id}" onclick="setType(${id},'pdf',this)">PDF</button>
+          <button class="ttype" id="tcsv-${id}" onclick="setType(${id},'csv',this)">CSV</button>
+        </div>
+      </div>
+      <button class="del-btn" onclick="delProj(${id})">×</button>
+    </div>
+    <div class="proj-row-bot">
+      <div>
+        <div class="field-label" id="flabel-${id}">Ahrefs PDF (Print to PDF)</div>
+        <div class="drop" id="drop-${id}" style="padding:10px 14px;">
+          <input type="file" id="file-${id}" accept=".pdf" onchange="handleProjFile(event,${id})" />
+          <div class="drop-icon" style="font-size:16px;">📄</div>
+          <div>
+            <div class="drop-label" style="font-size:12px;" id="dlab-${id}">Drop file or click to browse</div>
+            <div class="drop-hint" id="dhint-${id}">PDF accepted</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="field-label">Maps to sheet</div>
+        <select class="sheet-sel" id="sheet-${id}">
+          ${sheets.map((n,i) => `<option ${i===(rowCnt-1)?'selected':''} value="${n}">${n}</option>`).join('')}
+        </select>
+      </div>
+    </div>`;
+  document.getElementById('projRows').appendChild(div);
+  setupDrop(`drop-${id}`, `file-${id}`);
+  projects[id] = {file:null, type:'pdf', sheetName: defSheet};
+}
+
+function setType(id, type, btn) {
+  projects[id] = projects[id] || {};
+  projects[id].type = type;
+  projects[id].file = null;
+  document.querySelectorAll(`#pr-${id} .ttype`).forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  const accept = type==='pdf' ? '.pdf' : '.csv';
+  const label  = type==='pdf' ? 'Ahrefs PDF (Print to PDF)' : 'Ahrefs CSV (Export all issues)';
+  const hint   = type==='pdf' ? 'PDF accepted' : 'CSV accepted';
+  document.getElementById(`flabel-${id}`).textContent = label;
+  document.getElementById(`dhint-${id}`).textContent  = hint;
+  document.getElementById(`file-${id}`).accept = accept;
+  document.getElementById(`dhint-${id}`).style.color = '';
+}
+
+function delProj(id) {
+  const el = document.getElementById(`pr-${id}`);
+  if (el) el.remove();
+  delete projects[id];
+}
+
+function handleProjFile(e, id) {
+  const file = e.target.files[0]; if (!file) return;
+  projects[id] = projects[id] || {};
+  projects[id].file = file;
+  document.getElementById(`dhint-${id}`).textContent = '✓ ' + file.name;
+  document.getElementById(`dhint-${id}`).style.color = '#4af0a0';
+}
+
+// ── Run ───────────────────────────────────────────────────────────────────────
+async function run() {
+  if (!xlWb) { log('Upload Excel file first', 'err'); showLog(); return; }
+  const projs = Object.entries(projects).filter(([,v]) => v && v.file);
+  if (!projs.length) { log('Upload at least one Ahrefs file', 'err'); showLog(); return; }
+
+  const hasPdf = projs.some(([,v]) => v.type === 'pdf');
+  const apiKey = document.getElementById('apiKey').value.trim();
+  if (hasPdf && !apiKey) { log('API key required for PDF extraction', 'err'); showLog(); return; }
+
+  const dateStr = document.getElementById('crawlDate').value;
+  if (!dateStr) { log('Select a crawl date', 'err'); showLog(); return; }
+
+  const targetDate = new Date(dateStr + 'T00:00:00');
+  const colMode = document.getElementById('colMode').value;
+
+  stats = {updated:0, dashed:0, newRows:0};
+  document.getElementById('runBtn').disabled = true;
+  showLog(); clearLog(); showProgress();
+
+  // Deep-clone workbook
+  const wbOut = XLSX.utils.book_new();
+  xlWb.SheetNames.forEach(n => {
+    wbOut.SheetNames.push(n);
+    wbOut.Sheets[n] = JSON.parse(JSON.stringify(xlWb.Sheets[n]));
+  });
+
+  const total = projs.length;
+  let done = 0;
+
+  for (const [id, proj] of projs) {
+    const sheetName = document.getElementById(`sheet-${id}`)?.value;
+    if (!sheetName) continue;
+
+    log(`\nProcessing: ${sheetName}`, 'sec');
+    setProgress(`Extracting ${sheetName}…`, Math.round((done/total)*80));
+
+    let data;
+    try {
+      if (proj.type === 'pdf') {
+        log(`  Sending PDF to Claude API…`, 'inf');
+        data = await extractPdf(proj.file, apiKey);
+      } else {
+        data = await parseCsv(proj.file);
+      }
+    } catch(err) {
+      log(`  ERROR: ${err.message}`, 'err');
+      done++; continue;
+    }
+
+    if (!wbOut.SheetNames.includes(sheetName)) {
+      log(`  Sheet "${sheetName}" not found — skipping`, 'err');
+      done++; continue;
+    }
+
+    log(`  Loaded ${Object.keys(data).length} issues`, 'ok');
+    setProgress(`Updating ${sheetName}…`, Math.round(((done+0.5)/total)*80));
+    processSheet(wbOut, sheetName, data, targetDate, colMode);
+    done++;
+    setProgress(`Done: ${sheetName}`, Math.round((done/total)*80));
+  }
+
+  outputWb = wbOut;
+  setProgress('Complete', 100);
+
+  document.getElementById('sUpdated').textContent = stats.updated;
+  document.getElementById('sDashed').textContent  = stats.dashed;
+  document.getElementById('sNew').textContent     = stats.newRows;
+  document.getElementById('statGrid').style.display = 'grid';
+
+  const outName = xlName.replace('.xlsx', `_updated_${dateStr}.xlsx`);
+  document.getElementById('dlSub').textContent = outName;
+  document.getElementById('dlBtn').onclick = () => XLSX.writeFile(outputWb, outName);
+  document.getElementById('dlCard').classList.add('show');
+
+  log(`\n✓ Done — Updated:${stats.updated}  Dashed:${stats.dashed}  New rows:${stats.newRows}`, 'ok');
+  document.getElementById('runBtn').disabled = false;
+}
+
+// ── PDF extraction via Claude API ─────────────────────────────────────────────
+async function extractPdf(file, apiKey) {
+  const b64 = await fileToBase64(file);
+  const prompt = `This is an Ahrefs Site Audit "All Issues" page (Print to PDF).
+Extract every issue row from the table. Return ONLY a valid JSON array:
+[{"issue": "exact issue name", "crawled": 22}, {"issue": "other issue", "crawled": null}]
+- "crawled" is the integer in the Crawled column, null if empty or dash
+- Skip section headers (Indexability, Links, Content, etc.)
+- Include rows from ALL pages if multi-page PDF
+No markdown, no explanation — just the JSON array.`;
+
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4096,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } },
+          { type: 'text', text: prompt }
+        ]
+      }]
+    })
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json();
+    throw new Error(`Claude API ${resp.status}: ${err.error?.message || JSON.stringify(err)}`);
+  }
+
+  const result = await resp.json();
+  let raw = result.content.filter(b => b.type === 'text').map(b => b.text).join('');
+
+  // Strip markdown fences
+  raw = raw.trim();
+  if (raw.startsWith('```')) {
+    const lines = raw.split('\n');
+    raw = lines.slice(1, lines[lines.length-1].trim() === '```' ? -1 : undefined).join('\n');
+  }
+
+  let rows;
+  try { rows = JSON.parse(raw.trim()); }
+  catch(e) { throw new Error(`Could not parse Claude response: ${e.message}`); }
+
+  const data = {};
+  for (const row of rows) {
+    const issue = String(row.issue || '').trim();
+    if (!issue) continue;
+    let crawled = row.crawled;
+    if (crawled !== null && crawled !== undefined) {
+      crawled = parseInt(String(crawled).replace(/,/g,''), 10);
+      if (isNaN(crawled)) crawled = null;
+    } else {
+      crawled = null;
+    }
+    data[issue.toLowerCase()] = {display: issue, crawled};
+  }
+  return data;
+}
+
+// ── CSV parsing ───────────────────────────────────────────────────────────────
+async function parseCsv(file) {
+  const text = await file.text();
+  const lines = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n');
+  const headers = splitCsv(lines[0]).map(h => h.trim().toLowerCase());
+  const issueIdx   = headers.indexOf('issue');
+  const crawledIdx = headers.indexOf('crawled');
+  if (issueIdx < 0 || crawledIdx < 0)
+    throw new Error(`CSV missing Issue/Crawled columns. Found: ${headers.join(', ')}`);
+  const data = {};
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const cols = splitCsv(lines[i]);
+    const issue = (cols[issueIdx]||'').trim();
+    if (!issue) continue;
+    const raw = (cols[crawledIdx]||'').trim().replace(/,/g,'');
+    const crawled = raw === '' || raw === '-' ? null : parseInt(raw, 10);
+    data[issue.toLowerCase()] = {display: issue, crawled: isNaN(crawled) ? null : crawled};
+  }
+  return data;
+}
+
+function splitCsv(line) {
+  const res = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') { q = !q; }
+    else if (line[i] === ',' && !q) { res.push(cur); cur=''; }
+    else { cur += line[i]; }
+  }
+  res.push(cur); return res;
+}
+
+// ── Sheet processing ──────────────────────────────────────────────────────────
+function processSheet(wb, sheetName, data, targetDate, colMode) {
+  const ws = wb.Sheets[sheetName];
+  const rng = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+
+  // Find date column
+  let crawledCol = -1;
+  for (let c = rng.s.c; c <= rng.e.c; c++) {
+    const cell = ws[XLSX.utils.encode_cell({r:0, c})];
+    if (!cell) continue;
+    let d = null;
+    if (cell.t === 'd' && cell.v instanceof Date) d = cell.v;
+    else if (cell.t === 'n') {
+      const p = XLSX.SSF.parse_date_code(cell.v);
+      if (p) d = new Date(p.y, p.m-1, p.d);
+    }
+    if (d && d.getFullYear()===targetDate.getFullYear() &&
+        d.getMonth()===targetDate.getMonth() &&
+        d.getDate()===targetDate.getDate()) {
+      crawledCol = c; break;
+    }
+  }
+
+  if (crawledCol < 0) {
+    if (colMode === 'existing') { log(`  No column for target date — skipping`, 'warn'); return; }
+    crawledCol = insertCol(wb, ws, sheetName, targetDate, rng);
+    rng.e.c++;
+  }
+
+  // Match issues
+  const matched = new Set();
+  for (let r = 1; r <= rng.e.r; r++) {
+    const bCell = ws[XLSX.utils.encode_cell({r, c:1})];
+    if (!bCell || !bCell.v) continue;
+    const key = String(bCell.v).trim().toLowerCase();
+    if (!key) continue;
+    const addr = XLSX.utils.encode_cell({r, c: crawledCol});
+    if (data[key] !== undefined) {
+      const v = data[key].crawled;
+      ws[addr] = v !== null ? {t:'n', v} : {t:'s', v:'-'};
+      matched.add(key);
+      stats.updated++;
+    } else {
+      ws[addr] = {t:'s', v:'-'};
+      stats.dashed++;
+    }
+  }
+
+  log(`  Matched: ${matched.size} | Dashed: ${Object.keys(data).length - matched.size + (rng.e.r - matched.size)}`, 'inf');
+
+  // New rows
+  const unmatched = Object.entries(data).filter(([k]) => !matched.has(k));
+  if (unmatched.length) {
+    log(`  New issues: ${unmatched.length}`, 'warn');
+    for (const [, {display, crawled}] of unmatched) {
+      appendRow(ws, rng, display, crawled, crawledCol);
+      log(`    + ${display} → ${crawled ?? '-'}`, 'warn');
+      stats.newRows++;
+    }
+  }
+  ws['!ref'] = XLSX.utils.encode_range(rng);
+}
+
+function insertCol(wb, ws, sheetName, targetDate, rng) {
+  const insertAt = 3;
+  const newWs = {};
+  for (const addr in ws) {
+    if (addr[0]==='!') { newWs[addr]=ws[addr]; continue; }
+    const c = XLSX.utils.decode_cell(addr);
+    if (c.c >= insertAt) newWs[XLSX.utils.encode_cell({r:c.r, c:c.c+1})] = ws[addr];
+    else newWs[addr] = ws[addr];
+  }
+  newWs[XLSX.utils.encode_cell({r:0, c:insertAt})] = {
+    t:'d', v: new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()), z:'yyyy-mm-dd'
+  };
+  rng.e.c++;
+  newWs['!ref'] = XLSX.utils.encode_range(rng);
+  if (ws['!cols']) { const cols=[...(ws['!cols']||[])]; cols.splice(insertAt,0,{wch:12}); newWs['!cols']=cols; }
+  wb.Sheets[sheetName] = newWs;
+  log(`  Inserted new column at D for ${targetDate.toISOString().split('T')[0]}`, 'ok');
+  return insertAt;
+}
+
+function appendRow(ws, rng, issue, crawled, crawledCol) {
+  const r = rng.e.r + 1;
+  ws[XLSX.utils.encode_cell({r, c:1})] = {t:'s', v: issue};
+  ws[XLSX.utils.encode_cell({r, c:2})] = {t:'s', v: 'Notice'};
+  ws[XLSX.utils.encode_cell({r, c:crawledCol})] = crawled!==null ? {t:'n',v:crawled} : {t:'s',v:'-'};
+  rng.e.r = r;
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function fileToBase64(file) {
+  return new Promise((res,rej) => {
+    const r = new FileReader();
+    r.onload = e => res(e.target.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function showLog() { document.getElementById('logCard').style.display='block'; }
+function clearLog() { document.getElementById('logBody').innerHTML=''; }
+function log(msg, type='') {
+  const b = document.getElementById('logBody');
+  const s = document.createElement('span');
+  s.className = 'll ' + type; s.textContent = msg;
+  b.appendChild(s); b.appendChild(document.createElement('br'));
+  b.scrollTop = b.scrollHeight;
+}
+function showProgress() { document.getElementById('progressWrap').style.display='block'; }
+function setProgress(label, pct) {
+  document.getElementById('progressLabel').textContent = label;
+  document.getElementById('progressPct').textContent = pct + '%';
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+</script>
+</body>
+</html>

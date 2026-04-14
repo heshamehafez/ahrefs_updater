@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ahrefs Weekly Updater — Jisr</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f0f;
+    --surface: #171717;
+    --surface2: #1f1f1f;
+    --border: #2a2a2a;
+    --border2: #333;
+    --accent: #c8f04a;
+    --accent-dim: #8aaa2e;
+    --text: #f0f0ee;
+    --muted: #666;
+    --muted2: #444;
+    --success: #4af0a0;
+    --error: #f04a4a;
+    --warning: #f0b84a;
+    --mono: 'DM Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--display);
+    min-height: 100vh;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 60px 24px 80px;
+  }
+
+  /* Header */
+  .header {
+    margin-bottom: 52px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    background: rgba(200,240,74,0.08);
+    border: 1px solid rgba(200,240,74,0.2);
+    padding: 4px 10px;
+    border-radius: 100px;
+    margin-bottom: 20px;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .subtitle {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  /* Steps */
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .step.active { border-color: var(--border2); }
+  .step.done { border-color: rgba(74,240,160,0.3); }
+
+  .step-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+  }
+
+  .step-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+
+  .step.done .step-num {
+    background: rgba(74,240,160,0.15);
+    border-color: rgba(74,240,160,0.4);
+    color: var(--success);
+  }
+
+  .step-info { flex: 1; }
+
+  .step-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  .step-desc {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .step-body {
+    padding: 0 20px 20px;
+    display: none;
+  }
+
+  .step.active .step-body { display: block; }
+
+  /* Drop zones */
+  .dropzone {
+    border: 1.5px dashed var(--border2);
+    border-radius: 10px;
+    padding: 28px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    background: var(--surface2);
+  }
+
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(200,240,74,0.04); }
+
+  .dropzone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .dropzone-icon {
+    font-size: 28px;
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  .dropzone-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .dropzone-hint {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .file-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(74,240,160,0.1);
+    border: 1px solid rgba(74,240,160,0.3);
+    color: var(--success);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    margin-top: 10px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Project rows */
+  .project-rows { display: flex; flex-direction: column; gap: 10px; }
+
+  .project-row {
+    display: grid;
+    grid-template-columns: 1fr 180px 36px;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .project-row-inner {
+    display: grid;
+    grid-template-columns: 1fr 180px;
+    gap: 8px;
+    align-items: center;
+  }
+
+  input[type="text"], input[type="date"], select {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 9px 12px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+
+  .select-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .add-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent;
+    border: 1px solid var(--border2);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: all 0.2s;
+  }
+
+  .add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .del-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted2);
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+
+  .del-btn:hover { border-color: var(--error); color: var(--error); }
+
+  /* Date input */
+  .date-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .field-group label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  /* Run button */
+  .run-btn {
+    width: 100%;
+    background: var(--accent);
+    color: #0f0f0f;
+    border: none;
+    border-radius: 10px;
+    padding: 16px 24px;
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .run-btn:hover { background: #d4f55c; transform: translateY(-1px); }
+  .run-btn:active { transform: translateY(0); }
+  .run-btn:disabled { background: var(--muted2); color: var(--muted); cursor: not-allowed; transform: none; }
+
+  /* Log */
+  .log-wrap {
+    margin-top: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .log-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .log-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+  .log-body {
+    padding: 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.8;
+    max-height: 280px;
+    overflow-y: auto;
+    color: var(--muted);
+  }
+
+  .log-line { display: block; }
+  .log-line.ok { color: var(--success); }
+  .log-line.warn { color: var(--warning); }
+  .log-line.err { color: var(--error); }
+  .log-line.info { color: var(--text); }
+  .log-line.section { color: var(--accent); margin-top: 8px; }
+
+  /* Download */
+  .download-wrap {
+    margin-top: 20px;
+    background: rgba(74,240,160,0.06);
+    border: 1px solid rgba(74,240,160,0.25);
+    border-radius: 12px;
+    padding: 20px;
+    display: none;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .download-wrap.show { display: flex; }
+
+  .download-icon {
+    width: 44px; height: 44px;
+    background: rgba(74,240,160,0.15);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+
+  .download-info { flex: 1; }
+  .download-title { font-size: 14px; font-weight: 600; color: var(--success); margin-bottom: 2px; }
+  .download-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .dl-btn {
+    background: var(--success);
+    color: #0f0f0f;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+
+  .dl-btn:hover { background: #5df5b0; }
+
+  /* Summary cards */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+
+  .stat-num {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--accent);
+    display: block;
+  }
+
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 2px;
+    display: block;
+  }
+
+  /* Divider */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 24px 0;
+  }
+
+  /* Instructions */
+  .instructions {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+
+  .instructions-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.06em;
+    margin-bottom: 12px;
+  }
+
+  .instructions ol {
+    padding-left: 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 2;
+  }
+
+  .instructions ol li span { color: var(--text); }
+
+  .csv-dropzone-wrap {
+    position: relative;
+  }
+
+  .csv-file-shown {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <div class="badge">JISR SEO TOOLS</div>
+    <h1>Ahrefs<br><span>Weekly Updater</span></h1>
+    <p class="subtitle">Drop your Ahrefs CSV exports + Excel tracker.<br>Get an updated file in seconds — every week.</p>
+  </div>
+
+  <div class="instructions">
+    <div class="instructions-title">// HOW TO EXPORT FROM AHREFS</div>
+    <ol>
+      <li><span>Open Ahrefs Site Audit</span> → select your project</li>
+      <li>Go to <span>All Issues</span> tab</li>
+      <li>Click <span>"Export all issues"</span> button (top right)</li>
+      <li>Download the CSV — one per project</li>
+      <li>Come back here and upload everything below</li>
+    </ol>
+  </div>
+
+  <div class="steps">
+
+    <!-- Step 1: Excel -->
+    <div class="step active" id="step1">
+      <div class="step-header">
+        <div class="step-num" id="num1">1</div>
+        <div class="step-info">
+          <div class="step-title">Upload Excel tracker</div>
+          <div class="step-desc">Your Jisr Ahrefs Fixes .xlsx file</div>
+        </div>
+      </div>
+      <div class="step-body">
+        <div class="dropzone" id="excelDrop">
+          <input type="file" id="excelFile" accept=".xlsx" />
+          <span class="dropzone-icon">📊</span>
+          <div class="dropzone-label">Drop your .xlsx file here</div>
+          <div class="dropzone-hint">or click to browse</div>
+        </div>
+        <div id="excelBadge"></div>
+      </div>
+    </div>
+
+    <!-- Step 2: CSVs -->
+    <div class="step active" id="step2">
+      <div class="step-header">
+        <div class="step-num" id="num2">2</div>
+        <div class="step-info">
+          <div class="step-title">Upload Ahrefs CSV exports</div>
+          <div class="step-desc">One CSV per project — map each to its sheet</div>
+        </div>
+      </div>
+      <div class="step-body">
+        <div class="project-rows" id="projectRows"></div>
+        <button class="add-btn" onclick="addProjectRow()">+ Add another project</button>
+      </div>
+    </div>
+
+    <!-- Step 3: Date -->
+    <div class="step active" id="step3">
+      <div class="step-header">
+        <div class="step-num" id="num3">3</div>
+        <div class="step-info">
+          <div class="step-title">Set crawl date</div>
+          <div class="step-desc">The date column to update in the sheet</div>
+        </div>
+      </div>
+      <div class="step-body">
+        <div class="date-row">
+          <div class="field-group">
+            <label>Crawl date</label>
+            <input type="date" id="crawlDate" />
+          </div>
+          <div class="field-group">
+            <label>New column?</label>
+            <select id="newColMode">
+              <option value="auto">Auto-detect (recommended)</option>
+              <option value="new">Always insert new column</option>
+              <option value="existing">Update existing column only</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <button class="run-btn" id="runBtn" onclick="runUpdate()">
+    <span>⚡</span> Run Update
+  </button>
+
+  <div class="log-wrap" id="logWrap" style="display:none;">
+    <div class="log-header"><div class="log-dot"></div> Processing log</div>
+    <div class="log-body" id="logBody"></div>
+  </div>
+
+  <div class="summary-grid" id="summaryGrid" style="display:none;">
+    <div class="stat-card"><span class="stat-num" id="statUpdated">0</span><span class="stat-label">Values updated</span></div>
+    <div class="stat-card"><span class="stat-num" id="statDashed">0</span><span class="stat-label">Cells dashed</span></div>
+    <div class="stat-card"><span class="stat-num" id="statNew">0</span><span class="stat-label">New rows added</span></div>
+  </div>
+
+  <div class="download-wrap" id="downloadWrap">
+    <div class="download-icon">✅</div>
+    <div class="download-info">
+      <div class="download-title">File ready to download</div>
+      <div class="download-sub" id="downloadSub">Updated Excel tracker</div>
+    </div>
+    <button class="dl-btn" id="dlBtn">Download .xlsx</button>
+  </div>
+
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let excelWorkbook = null;
+let excelFileName = '';
+let projectData = [];  // [{csvData, sheetName}]
+let outputWorkbook = null;
+let stats = { updated: 0, dashed: 0, newRows: 0 };
+
+// Known sheets for dropdown
+const KNOWN_SHEETS = ['jisr.net', 'Www', 'Blog'];
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  // Set today's date
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('crawlDate').value = today;
+
+  // Add first project row
+  addProjectRow();
+
+  // Excel file handler
+  document.getElementById('excelFile').addEventListener('change', handleExcelFile);
+  setupDragDrop('excelDrop', 'excelFile', handleExcelFile, ['.xlsx']);
+});
+
+// ── Drag & Drop ───────────────────────────────────────────────────────────────
+function setupDragDrop(zoneId, inputId, handler, accept) {
+  const zone = document.getElementById(zoneId);
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('drag');
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      const ext = '.' + file.name.split('.').pop().toLowerCase();
+      if (accept.includes(ext) || accept.includes('.' + ext.replace('.', ''))) {
+        handler({ target: { files: [file] } });
+      } else {
+        log(`Wrong file type: ${file.name}`, 'err');
+      }
+    }
+  });
+}
+
+// ── Excel File ────────────────────────────────────────────────────────────────
+function handleExcelFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  excelFileName = file.name;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      excelWorkbook = XLSX.read(ev.target.result, { type: 'array', cellDates: true });
+      document.getElementById('excelBadge').innerHTML =
+        `<div class="file-badge">📊 ${file.name} &nbsp;(${excelWorkbook.SheetNames.length} sheets)</div>`;
+      document.getElementById('step1').classList.add('done');
+      // Update sheet dropdowns with actual sheet names
+      updateSheetDropdowns(excelWorkbook.SheetNames);
+    } catch(err) {
+      log('Failed to read Excel file: ' + err.message, 'err');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function updateSheetDropdowns(sheetNames) {
+  document.querySelectorAll('.sheet-select').forEach(sel => {
+    const cur = sel.value;
+    sel.innerHTML = sheetNames.map(n =>
+      `<option value="${n}" ${n === cur ? 'selected' : ''}>${n}</option>`
+    ).join('');
+  });
+}
+
+// ── Project Rows ──────────────────────────────────────────────────────────────
+let rowCount = 0;
+
+function addProjectRow() {
+  rowCount++;
+  const id = rowCount;
+  const sheets = excelWorkbook ? excelWorkbook.SheetNames : KNOWN_SHEETS;
+  const defaultSheet = sheets[rowCount - 1] || sheets[0] || 'jisr.net';
+
+  const div = document.createElement('div');
+  div.className = 'project-row';
+  div.id = `prow-${id}`;
+  div.innerHTML = `
+    <div>
+      <div class="select-label">Ahrefs CSV export</div>
+      <div class="dropzone csv-dropzone-wrap" id="csvDrop-${id}" style="padding:14px 16px;">
+        <input type="file" id="csvFile-${id}" accept=".csv" onchange="handleCsvFile(event, ${id})" />
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:18px;">📄</span>
+          <div>
+            <div class="dropzone-label" style="font-size:12px;text-align:left;">Drop CSV or click to browse</div>
+            <div class="dropzone-hint" id="csvName-${id}">Ahrefs "Export all issues" CSV</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="select-label">Maps to sheet</div>
+      <select class="sheet-select" id="sheet-${id}">
+        ${sheets.map((n, i) => `<option value="${n}" ${i === (rowCount-1) ? 'selected' : ''}>${n}</option>`).join('')}
+      </select>
+    </div>
+    <button class="del-btn" onclick="removeProjectRow(${id})" title="Remove">×</button>
+  `;
+  document.getElementById('projectRows').appendChild(div);
+  setupDragDrop(`csvDrop-${id}`, `csvFile-${id}`,
+    (e) => handleCsvFile(e, id), ['.csv']);
+  projectData[id] = { csvRows: null, sheetName: defaultSheet };
+}
+
+function removeProjectRow(id) {
+  const el = document.getElementById(`prow-${id}`);
+  if (el) el.remove();
+  delete projectData[id];
+}
+
+function handleCsvFile(e, id) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const rows = parseAhrefsCsv(ev.target.result);
+    if (!rows) return;
+    projectData[id] = { csvRows: rows, fileName: file.name };
+    document.getElementById(`csvName-${id}`).textContent = '✓ ' + file.name;
+    document.getElementById(`csvName-${id}`).style.color = '#4af0a0';
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+// ── CSV Parser ────────────────────────────────────────────────────────────────
+function parseAhrefsCsv(text) {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  if (lines.length < 2) { log('CSV appears empty', 'err'); return null; }
+
+  // Parse header
+  const headers = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase());
+  const issueIdx = headers.findIndex(h => h === 'issue');
+  const crawledIdx = headers.findIndex(h => h === 'crawled');
+
+  if (issueIdx === -1 || crawledIdx === -1) {
+    log(`CSV missing required columns. Found: ${headers.join(', ')}`, 'err');
+    return null;
+  }
+
+  const data = {};
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const cols = parseCsvLine(lines[i]);
+    const issue = (cols[issueIdx] || '').trim();
+    const crawledRaw = (cols[crawledIdx] || '').trim().replace(/,/g, '');
+    if (!issue) continue;
+    const crawled = crawledRaw === '' || crawledRaw === '-' ? null : parseInt(crawledRaw, 10);
+    data[issue.toLowerCase()] = { display: issue, crawled: isNaN(crawled) ? null : crawled };
+  }
+  return data;
+}
+
+function parseCsvLine(line) {
+  const result = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { inQ = !inQ; }
+    else if (c === ',' && !inQ) { result.push(cur); cur = ''; }
+    else { cur += c; }
+  }
+  result.push(cur);
+  return result;
+}
+
+// ── Core Update ───────────────────────────────────────────────────────────────
+function runUpdate() {
+  if (!excelWorkbook) { log('Please upload an Excel file first.', 'err'); showLog(); return; }
+
+  const projects = Object.entries(projectData).filter(([,v]) => v && v.csvRows);
+  if (projects.length === 0) { log('Please upload at least one Ahrefs CSV.', 'err'); showLog(); return; }
+
+  const targetDateStr = document.getElementById('crawlDate').value;
+  if (!targetDateStr) { log('Please select a crawl date.', 'err'); showLog(); return; }
+
+  const targetDate = new Date(targetDateStr + 'T00:00:00');
+  const colMode = document.getElementById('newColMode').value;
+
+  stats = { updated: 0, dashed: 0, newRows: 0 };
+  showLog();
+  clearLog();
+
+  log(`Starting update for ${targetDateStr}`, 'section');
+
+  // Clone the workbook (deep copy via XLSX)
+  const wbCopy = XLSX.utils.book_new();
+  excelWorkbook.SheetNames.forEach(name => {
+    wbCopy.SheetNames.push(name);
+    // Deep clone sheet
+    const srcSheet = excelWorkbook.Sheets[name];
+    wbCopy.Sheets[name] = JSON.parse(JSON.stringify(srcSheet));
+  });
+
+  for (const [id, proj] of projects) {
+    const sheetName = document.getElementById(`sheet-${id}`)?.value;
+    if (!sheetName) continue;
+    if (!wbCopy.SheetNames.includes(sheetName)) {
+      log(`Sheet "${sheetName}" not found in workbook. Skipping.`, 'err');
+      continue;
+    }
+    log(`\nProcessing: ${sheetName} (${proj.fileName})`, 'section');
+    processSheet(wbCopy, sheetName, proj.csvRows, targetDate, colMode);
+  }
+
+  outputWorkbook = wbCopy;
+
+  // Show stats
+  document.getElementById('statUpdated').textContent = stats.updated;
+  document.getElementById('statDashed').textContent = stats.dashed;
+  document.getElementById('statNew').textContent = stats.newRows;
+  document.getElementById('summaryGrid').style.display = 'grid';
+
+  // Setup download
+  const outName = excelFileName.replace('.xlsx', `_updated_${targetDateStr}.xlsx`);
+  document.getElementById('downloadSub').textContent = outName;
+  document.getElementById('dlBtn').onclick = () => downloadFile(outName);
+  document.getElementById('downloadWrap').classList.add('show');
+
+  log(`\nDone! Updated: ${stats.updated} | Dashed: ${stats.dashed} | New rows: ${stats.newRows}`, 'ok');
+}
+
+function processSheet(wb, sheetName, csvRows, targetDate, colMode) {
+  const ws = wb.Sheets[sheetName];
+  const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+
+  // Build row/col maps from sheet
+  // Row 1 = headers. Find date columns.
+  const headerRow = 1;
+  let crawledCol = -1;
+
+  // Find date columns in row 1
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const addr = XLSX.utils.encode_cell({ r: 0, c });
+    const cell = ws[addr];
+    if (!cell) continue;
+    const val = cell.v;
+    // XLSX stores dates as numbers when cellDates is used, or as Date objects
+    let cellDate = null;
+    if (cell.t === 'd' && cell.v instanceof Date) {
+      cellDate = cell.v;
+    } else if (cell.t === 'n') {
+      // Excel date serial
+      cellDate = XLSX.SSF.parse_date_code(val);
+      if (cellDate) {
+        cellDate = new Date(cellDate.y, cellDate.m - 1, cellDate.d);
+      }
+    }
+    if (cellDate) {
+      const y = cellDate.getFullYear(), m = cellDate.getMonth(), d = cellDate.getDate();
+      const ty = targetDate.getFullYear(), tm = targetDate.getMonth(), td = targetDate.getDate();
+      if (y === ty && m === tm && d === td) {
+        crawledCol = c;
+        log(`  Found existing column for ${XLSX.utils.encode_col(c)}`, 'ok');
+        break;
+      }
+    }
+  }
+
+  if (crawledCol === -1) {
+    if (colMode === 'existing') {
+      log(`  No column found for target date — skipping (mode: existing only)`, 'warn');
+      return;
+    }
+    // Insert at column index 3 (D = col 3, 0-indexed)
+    crawledCol = insertDateColumn(wb, ws, sheetName, targetDate, range);
+    range.e.c += 1; // expand range
+  }
+
+  // Build issue map from sheet
+  // Scan rows: col A = related_to, col B = issue, col C = type
+  const sheetIssues = {}; // key: normalize(issue) -> { row, relatedTo }
+  let currentRelated = '';
+
+  for (let r = 1; r <= range.e.r; r++) {
+    const aAddr = XLSX.utils.encode_cell({ r, c: 0 });
+    const bAddr = XLSX.utils.encode_cell({ r, c: 1 });
+    const aCell = ws[aAddr];
+    const bCell = ws[bAddr];
+
+    if (aCell && aCell.v) currentRelated = String(aCell.v).trim();
+    if (!bCell || !bCell.v) continue;
+    const issue = String(bCell.v).trim();
+    if (!issue) continue;
+
+    sheetIssues[issue.toLowerCase()] = { row: r, relatedTo: currentRelated };
+  }
+
+  // Match and update
+  const matched = new Set();
+
+  for (const [keyLower, { row }] of Object.entries(sheetIssues)) {
+    const addr = XLSX.utils.encode_cell({ r: row, c: crawledCol });
+    const csvMatch = csvRows[keyLower];
+
+    if (csvMatch !== undefined) {
+      const val = csvMatch.crawled;
+      ws[addr] = val !== null ? { t: 'n', v: val } : { t: 's', v: '-' };
+      matched.add(keyLower);
+      stats.updated++;
+    } else {
+      ws[addr] = { t: 's', v: '-' };
+      stats.dashed++;
+    }
+  }
+
+  log(`  Matched: ${matched.size} | Dashed: ${stats.dashed}`, 'info');
+
+  // New issues
+  const unmatched = Object.entries(csvRows).filter(([k]) => !matched.has(k));
+  if (unmatched.length > 0) {
+    log(`  New issues to add: ${unmatched.length}`, 'warn');
+    for (const [key, { display, crawled }] of unmatched) {
+      addNewRow(wb, ws, sheetName, display, crawled, crawledCol, range);
+      stats.newRows++;
+      log(`    + NEW: "${display}" → ${crawled ?? '-'}`, 'warn');
+    }
+  }
+
+  // Update sheet ref
+  const newRange = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+  if (newRange.e.c < crawledCol) newRange.e.c = crawledCol;
+  ws['!ref'] = XLSX.utils.encode_range(newRange);
+}
+
+function insertDateColumn(wb, ws, sheetName, targetDate, range) {
+  // Insert new column at index 3 (D), shifting everything right
+  const insertAt = 3;
+
+  // We need to shift all cells from col 3 onwards to col 4+
+  const newWs = {};
+  const wsRange = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+
+  for (const addr in ws) {
+    if (addr[0] === '!') { newWs[addr] = ws[addr]; continue; }
+    const cell = XLSX.utils.decode_cell(addr);
+    if (cell.c >= insertAt) {
+      const newAddr = XLSX.utils.encode_cell({ r: cell.r, c: cell.c + 1 });
+      newWs[newAddr] = ws[addr];
+    } else {
+      newWs[addr] = ws[addr];
+    }
+  }
+
+  // Set new date header
+  const headerAddr = XLSX.utils.encode_cell({ r: 0, c: insertAt });
+  newWs[headerAddr] = {
+    t: 'd',
+    v: new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()),
+    z: 'yyyy-mm-dd'
+  };
+
+  // Update range
+  wsRange.e.c += 1;
+  newWs['!ref'] = XLSX.utils.encode_range(wsRange);
+
+  // Copy column widths
+  if (ws['!cols']) {
+    const cols = [...(ws['!cols'] || [])];
+    cols.splice(insertAt, 0, cols[insertAt] || { wch: 12 });
+    newWs['!cols'] = cols;
+  }
+
+  wb.Sheets[sheetName] = newWs;
+  log(`  Inserted new date column at D (${targetDate.toISOString().split('T')[0]})`, 'ok');
+  return insertAt;
+}
+
+function addNewRow(wb, ws, sheetName, issueName, crawled, crawledCol, range) {
+  // Append at end of sheet (simple approach for web tool)
+  const lastRow = range.e.r + 1;
+
+  ws[XLSX.utils.encode_cell({ r: lastRow, c: 0 })] = { t: 's', v: '' };
+  ws[XLSX.utils.encode_cell({ r: lastRow, c: 1 })] = { t: 's', v: issueName };
+  ws[XLSX.utils.encode_cell({ r: lastRow, c: 2 })] = { t: 's', v: 'Notice' };
+  ws[XLSX.utils.encode_cell({ r: lastRow, c: crawledCol })] = crawled !== null
+    ? { t: 'n', v: crawled }
+    : { t: 's', v: '-' };
+
+  range.e.r = lastRow;
+  ws['!ref'] = XLSX.utils.encode_range(range);
+}
+
+// ── Download ──────────────────────────────────────────────────────────────────
+function downloadFile(filename) {
+  if (!outputWorkbook) return;
+  XLSX.writeFile(outputWorkbook, filename);
+}
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+function showLog() {
+  document.getElementById('logWrap').style.display = 'block';
+}
+
+function clearLog() {
+  document.getElementById('logBody').innerHTML = '';
+}
+
+function log(msg, type = '') {
+  const body = document.getElementById('logBody');
+  const line = document.createElement('span');
+  line.className = `log-line ${type}`;
+  line.textContent = msg;
+  body.appendChild(line);
+  body.appendChild(document.createElement('br'));
+  body.scrollTop = body.scrollHeight;
+}
+</script>
+</body>
+</html>
